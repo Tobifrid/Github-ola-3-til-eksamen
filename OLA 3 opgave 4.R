@@ -58,7 +58,7 @@ for (start in blok_start) {                                                     
 blok_resultater
 # 2000K1-2008K4: bedste F2+F3+F9+F10 (0,44). Min 0,36, DI 0,37, DST 0,35
 # 2009K1-2017K4: bedste F2+F9+F7+F12 (0,53). Min 0,52, DI 0,48, DST 0,29
-# 2018K1-2026K2: bedste F7+F8+F10   (0,68). Min 0,57, DI 0,43, DST 0,34
+# 2018K1-2026K3: bedste F7+F8+F10   (0,69). Min 0,57, DI 0,43, DST 0,34
 
 # ---- Gennemsnitligt R2 på tværs af blokkene ----
 blok_resultater |>

@@ -29,12 +29,12 @@ library(jsonlite)    # fromJSON() henter og læser JSON direkte fra en URL
 
 # ---- 1. Funktion: hent én parameter for én station i en periode ----
 hent_dmi <- function(station, parameter, fra, til) {
-  url <- paste0("https://opendataapi.dmi.dk/v2/metObs/collections/observation/items",
-                "?stationId=", station,
-                "&parameterId=", parameter,
-                "&datetime=", fra, "/", til,
-                "&limit=10000")
-  svar <- fromJSON(url)   # GET-request + JSON laves om til R-data
+  baseurl <- paste0("https://opendataapi.dmi.dk/v2/metObs/collections/observation/items",
+                    "?stationId=", station,
+                    "&parameterId=", parameter,
+                    "&datetime=", fra, "/", til,
+                    "&limit=10000")
+  svar <- fromJSON(baseurl)   # GET-request + JSON laves om til R-data
   svar$features$properties |>   # selve målingerne ligger her
     mutate(tid = ymd_hms(observed) |> with_tz("Europe/Copenhagen")) |>   # DMI leverer UTC, vi viser dansk tid
     select(tid, value)
@@ -76,7 +76,7 @@ bind_rows(storm_2022, storm_2023) |>
   group_by(station) |>
   slice_max(vindstyrke, n = 1, with_ties = FALSE) |>   # rækken med den højeste vindstyrke pr. station
   mutate(kommer_fra = verdenshjoerner[round(vindretning / 45) + 1])
-# Anholt 12,6 m/s fra NØ (19. nov), Århus 8,2 m/s (16. nov), Kegnæs 26,8 m/s fra Ø (20. okt), Skrydstrup 13,4 m/s (20. okt)
+# Anholt 12,6 m/s fra NØ (19. nov), Århus 8,2 m/s fra Ø (16. nov), Kegnæs 26,8 m/s fra Ø (20. okt), Skrydstrup 13,4 m/s (20. okt)
 
 
 # ---- 5. Funktion: graf med vindstyrke og pile for vindretningen ----
@@ -88,12 +88,11 @@ lav_vindgraf <- function(data, farver, titel, undertitel, kompas_andel = 0.2) {
   pil_vind      <- hoejeste_vind / 25   # pilens længde lodret: en lille del af y-aksen
   
   pile <- data |>
-    filter(vindretning > 0,                                      # 0 = vindstille: ingen retning
-           as.numeric(format(tid, "%H")) %% 3 == 0) |>           # én pil hver 3. time, så grafen ikke drukner
-    mutate(vinkel    = ((vindretning + 180) %% 360) * pi / 180,  # retningen vinden blæser hen, i radianer
-           tid_slut  = tid + sin(vinkel) * pil_tid,              # sin = den vandrette del (øst/vest)
-           vind_slut = vindstyrke + cos(vinkel) * pil_vind)      # cos = den lodrette del (nord/syd)
-  
+    filter(vindretning > 0,                                                         # 0 = vindstille: ingen retning
+           as.numeric(format(tid, "%H")) %in% c(0, 3, 6, 9, 12, 15, 18, 21)) |>     # behold kun de timer, der står i listen: én pil hver 3. time
+    mutate(vinkel    = (vindretning + 180) * pi / 180,                              # retningen vinden blæser hen, i radianer
+           tid_slut  = tid + sin(vinkel) * pil_tid,                                 # sin = den vandrette del (øst/vest)
+           vind_slut = vindstyrke + cos(vinkel) * pil_vind)                         # cos = den lodrette del (nord/syd)
   # kompasset står øverst i grafen, kompas_andel inde på tidsaksen (0,2 = 20 % fra venstre)
   kompas_x        <- min(data$tid) + kompas_andel * (max(data$tid) - min(data$tid))
   kompas_y        <- 0.85 * hoejeste_vind
@@ -143,11 +142,6 @@ figur_2023 <- lav_vindgraf(
   kompas_andel = 0.6   # kompasset længere til højre, så det ikke dækker toppen den 20. oktober
 )
 figur_2023
-
-# Gem graferne (valgfrit)
-ggsave("fig_storm_2022.png", figur_2022, width = 9, height = 5.5, dpi = 200)
-ggsave("fig_storm_2023.png", figur_2023, width = 9, height = 5.5, dpi = 200)
-
 
 # =====================================================================
 # Opgave 5.3: Eksempler på anvendelse

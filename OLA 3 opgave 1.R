@@ -1,6 +1,8 @@
 # =====================================================================
 # OLA 3 – Forbrugertillid og privatforbrug (opgave 1–4) og DMI's API (opgave 5)
 # Periode: 1. kvartal 2000 til seneste kvartal med forbrugstal
+# Opgaveteksten nævner 2025, men jeg bruger altid de nyeste tal fra DST. Derfor forudsiger
+# jeg de kvartaler, der endnu ikke har forbrugstal (nu 2026K4), og julehandlen 2026.
 # =====================================================================
 
 library(dkstat)
@@ -19,6 +21,9 @@ forv1 <- dst_get_data(
   parse_dst_tid = FALSE                     # behold dst tidsteksterne fx 2000M01
 ) |>
   filter(!grepl("Forbrugertillidsindikatoren|F11", INDIKATOR)) |>               # fjern F11 og forbrugertillidsindikatoren
+  # F11 er ikke målt siden april 2025, så den ville give NA i de nyeste kvartaler.
+  # Derfor 11 spørgsmål i stedet for 12, og 2^11 - 1 = 2047 kombinationer.
+  # DST's samlede indikator fjernes, fordi den selv er et gennemsnit af spørgsmålene.
   filter(TID >= "2000M01") |>                                                    # perioden starter i januar 2000
   pivot_wider(id_cols = TID, names_from = INDIKATOR, values_from = value) |>     # spørgsmålene bliver til kolonner
   mutate(maaned = as.numeric(substr(TID, 6, 7)),                                 # tallene efter M, fx 01
@@ -67,9 +72,7 @@ NKN1 <- dst_get_data(
   mutate(aarlig_realvaekst_i_NKN1 = (value / lag(value, 4) - 1) * 100)    # vækst ift. samme kvartal året før, fx 2001K1 mod 2000K1
 
 # ---- Vælg perioden: 2000K1 til seneste kvartal med forbrugstal ----
-forv1ogNKN1 <- forv1$TID %in% NKN1$TID #med %in% vil den kun tage de tider med som også findes i begge
-#lige nu har vi gemt forv1ogNKN1 som en vector for sig selv, hvor den tjekker TRUE og FALSE på alle de
-forv1ogNKN1 <- NKN1 |> filter(TID %in% forv1$TID)
+forv1ogNKN1 <- NKN1 |> filter(TID %in% forv1$TID) #med %in% tager den kun de kvartaler med, som også findes i forv1
 F_spoergsmaalenes_hele_tekst <- names(forv1)[-1] #vælger alle F spm fra forv1
 F_koder <- sub(" .*", "", F_spoergsmaalenes_hele_tekst) #laver alle spm til kun deres F nr.
 # sub(" .*", "", ) sletter alt fra det første mellemrum og frem
@@ -105,7 +108,7 @@ alle_kombinationer <- data.frame(
 # ---- Den bedste kombination ----
 bedste <- alle_kombinationer |> filter(placering==1)                                         # række 1 = den bedste, fordi tabellen er sorteret
 bedste |> select(F_koderne, korrelationer, R2)                                  # hvilke spørgsmål, korrelation og R2
-# F4+F7+F9+F10+F12+F13: korrelation 0,71 og R2 0,501
+# F4+F7+F9+F10+F12+F13: korrelation 0,71 og R2 0,503
 
 # ---- Tjek R2 med en rigtig regression ----
 # strsplit deler teksten op igen ved "+", så jeg får de enkelte spørgsmål tilbage
@@ -141,9 +144,29 @@ sammenligning_af_di_dst_bedste <- bind_rows(                                    
   sammenlign_indikatorer(dst_spm,    "DST forbrugertillid")
 )
 sammenligning_af_di_dst_bedste
-# bedste 0,501 (plads 1), DI 0,374 (plads 546), DST 0,259 (plads 1.505)
+# bedste 0,503 (plads 1), DI 0,372 (plads 554), DST 0,255 (plads 1.521)
 # Svar: ja, den bedste forklarer ca. 13 procentpoint mere af variationen end DI's,
 # men den er valgt ud fra de samme data (risiko for overfitting, se opgave 4)
+
+# ---- Figur 1.2: min bedste indikator og DI's sammen med forbrugsvæksten ----
+# png() åbner en billedfil, alt der tegnes bagefter havner i filen, og dev.off() gemmer den.
+# Søjler = væksten (venstre akse), linjer = indikatorerne (højre akse).
+di_indikator_fig <- rowMeans(forv1[kun_kvt_fra_forv1_og_nkn1, di_spm])           # DI's indikator pr. kvartal
+png("figur_1.2_indikator_og_forbrug.png", width = 1600, height = 900, res = 150)
+par(mar = c(5, 4, 3, 4))                                                         # plads til højre akse
+x <- barplot(forv1ogNKN1$aarlig_realvaekst_i_NKN1, col = "lightsteelblue", border = NA,
+             ylab = "Årlig realvækst i forbruget, %", main = "Bedste indikator og forbrugsvæksten")
+hver_5_aar <- seq(1, length(x), by = 20)                                          # en etiket for hver 20. kvartal
+axis(1, at = x[hver_5_aar], labels = forv1ogNKN1$TID[hver_5_aar])
+par(new = TRUE)                                                                  # tegn oven i samme graf
+plot(x, bedste_indikator, type = "l", lwd = 2, col = "navy", axes = FALSE, xlab = "", ylab = "",
+     xlim = par("usr")[1:2], xaxs = "i", ylim = range(c(bedste_indikator, di_indikator_fig)))
+lines(x, di_indikator_fig, lwd = 2, col = "darkorange")
+axis(4)                                                                          # højre akse til indikatorerne
+mtext("Nettotal (indikator)", side = 4, line = 2.5)
+legend("bottomleft", legend = c("Årlig realvækst (venstre)", "Bedste kombination (højre)", "DI-FTI (højre)"),
+       col = c("lightsteelblue", "navy", "darkorange"), lwd = c(8, 2, 2), bty = "n")
+dev.off()
 
 
 # =====================================================================
@@ -154,8 +177,27 @@ sammenligning_af_di_dst_bedste
 alle_kombinationer |>
   select(placering, antal_F_koder, F_koderne, R2) |>                            # select() = vælg kolonner
   head(10)                                                                       # head() = de første rækker
-# R2 fra 0,484 til 0,501. F4, F7 og F12 er med i alle ti.
-# Nr. 2 er den samme uden F13 (R2 0,500): et enklere alternativ
+# R2 fra 0,486 til 0,503. F4, F7 og F12 er med i alle ti.
+# Nr. 2 er den samme uden F13 (R2 0,501): et enklere alternativ
+
+# Giver kombinationen F4+F7+F9+F10+F12+F13 analytisk mening?
+# F9 og F10 (større indkøb nu og det næste år) spørger direkte til forbruget: giver god mening.
+# F12 og F13 (kan spare op / familiens økonomi lige nu) viser husstandens råderum: giver mening.
+# F4 (Danmarks økonomi i dag) fanger den generelle stemning i samfundet: giver mening.
+# F7 (priser om et år) er den svageste: forventer man højere priser, kan man købe tidligere,
+# men høje priser kan også holde forbruget nede. Den er nok med, fordi den passer godt i data.
+# Alternativer: nr. 2 uden F13 (næsten samme R2 med færre spørgsmål) eller F10 alene (R2 0,439)
+
+# ---- Figur 1.3: de 10 bedste kombinationer ----
+top10 <- head(alle_kombinationer, 10)
+farver_top10 <- c(rep("lightsteelblue", 9), "navy")                              # den bedste er mørk (står øverst efter rev)
+png("figur_1.3_top10.png", width = 1600, height = 900, res = 150)
+par(mar = c(5, 14, 3, 2))                                                        # plads til lange navne til venstre
+bp <- barplot(rev(top10$R2), names.arg = rev(top10$F_koderne), horiz = TRUE, las = 1,
+              col = farver_top10, xlim = c(0, 0.6), xlab = "R²", main = "De 10 bedste kombinationer")
+text(rev(top10$R2), bp, format(round(rev(top10$R2), 3), decimal.mark = ","), pos = 4)   # tallet ved hver søjle
+dev.off()
+# rev() vender rækkefølgen, så den bedste står øverst
 
 # ---- Den bedste kombination med mindst 2 spørgsmål ----
 bedste_flere <- alle_kombinationer |>
@@ -175,7 +217,7 @@ model_data_1.4 <- data.frame(
 )
 forudsigelses_model_til_1.4 <- lm(aarlig_realvaekst_i_NKN1 ~ bedste_indikator, data = model_data_1.4)
 coef(forudsigelses_model_til_1.4)
-# skæring ca. -0,90 og hældning ca. 0,30
+# skæring ca. -0,91 og hældning ca. 0,30
 
 # de nye kvartaler: dem uden forbrugstal (! vender TRUE/FALSE, så vi får kvartalerne UDEN forbrugstal)
 nye_kvartaler <- data.frame(
@@ -183,11 +225,10 @@ nye_kvartaler <- data.frame(
   bedste_indikator = rowMeans(forv1[!kun_kvt_fra_forv1_og_nkn1, bedste_spm, drop = FALSE])
 )
 nye_kvartaler
-# min indikator i de nye kvartaler, fx 6,91 = ca. 7 procentpoint flere positive end negative svar
+# min indikator i det nye kvartal: 5,49 = ca. 5,5 procentpoint flere positive end negative svar
 
 predict(forudsigelses_model_til_1.4, newdata = nye_kvartaler)
-# 2026K3: ca. 1,19 % (-0,90 + 0,30 * 6,91)
-# 2026K4 (kun oktober): ca. 0,99 %
+# 2026K4: ca. 0,76 % (-0,91 + 0,30 * 5,49)
 
 
 # =====================================================================
@@ -205,7 +246,7 @@ nrow(mikro_kombinationer)
 mikro_kombinationer |>
   select(placering, antal_F_koder, F_koderne, R2) |>
   head(5)
-# bedst: F10 alene (R2 0,438), derefter F10+F13 (0,401)
+# bedst: F10 alene (R2 0,439), derefter F10+F13 (0,402)
 
 bedste_mikro     <- mikro_kombinationer |> slice(1)                              # den bedste rene mikro-indikator
 bedste_mikro_spm <- strsplit(bedste_mikro$F_spoergsmaalenes_hele_tekster, "+", fixed = TRUE)[[1]]
@@ -217,6 +258,13 @@ sammenligning_med_mikro <- bind_rows(
 ) |>
   arrange(desc(R2))
 sammenligning_med_mikro
-# bedste 0,501 (plads 1), mikro F10 0,438 (plads 127), DI 0,374 (plads 546), DST 0,259 (plads 1.505)
+# bedste 0,503 (plads 1), mikro F10 0,439 (plads 126), DI 0,372 (plads 554), DST 0,255 (plads 1.521)
 # flere mikrospørgsmål gør det ikke bedre; det er makrospørgsmålene F4 og F7, der løfter den bedste
 
+# ---- Figur 1.5: forklaringsgrad for de fire indikatorer ----
+png("figur_1.5_forklaringsgrad.png", width = 1400, height = 900, res = 150)
+bp <- barplot(sammenligning_med_mikro$R2, names.arg = sammenligning_med_mikro$indikator,
+              col = c("navy", "darkgreen", "darkorange", "grey"), ylim = c(0, 0.6),
+              ylab = "R²", main = "Forklaringsgrad: bedste, mikro, DI og DST")
+text(bp, sammenligning_med_mikro$R2, format(round(sammenligning_med_mikro$R2, 3), decimal.mark = ","), pos = 3)
+dev.off()

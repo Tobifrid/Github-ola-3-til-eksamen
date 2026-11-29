@@ -18,7 +18,7 @@ names(pca_data) <- c("aarlig_realvaekst_i_NKN1", F_koder)                       
 # aarlig_realvaekst_i_NKN1 ~ . betyder: forklar væksten med ALLE de andre kolonner
 model_alle <- lm(aarlig_realvaekst_i_NKN1 ~ ., data = pca_data)
 summary(model_alle)
-# R2 0,586 (justeret 0,537), men kun F9, F10 og F12 er signifikante, og nogle har mærkelige fortegn.
+# R2 0,586 (justeret 0,538), men kun F9, F10 og F12 er signifikante, og nogle har mærkelige fortegn.
 # det skyldes multikollinearitet: spørgsmålene ligner hinanden, så modellen kan ikke skille effekterne ad.
 
 # korrelation mellem spørgsmålene: mange høje tal = multikollinearitet
@@ -34,8 +34,8 @@ pca_data |>
 set.seed(1)                                                                      # samme tilfældige opdeling i krydsvalideringen hver gang
 pcr_model <- pcr(aarlig_realvaekst_i_NKN1 ~ ., data = pca_data, scale = TRUE, validation = "CV")
 summary(pcr_model)                                                               # forklaret variation og RMSEP for 1, 2, 3 ... komponenter
-# 1 komponent: 56 % af variationen i svarene, 31 % af variationen i væksten, RMSEP 2,34 (uden komponenter: 2,77)
-# 2 komponenter: RMSEP 2,09. Laveste fejl ved 9 komponenter (1,99), men næsten alle komponenter = multikollineariteten tilbage
+# 1 komponent: 56 % af variationen i svarene, 31 % af variationen i væksten, RMSEP 2,32 (uden komponenter: 2,75)
+# 2 komponenter: RMSEP 2,07. Laveste fejl ved 9 komponenter (2,02), men næsten alle komponenter = multikollineariteten tilbage
 
 # vi vælger 1 komponent: den fanger mest af variationen i svarene og kan ses som én samlet
 # forbrugertillidsindikator, hvor vægtene er bestemt af PCA i stedet for at være lige store.
@@ -49,7 +49,21 @@ antal_komponenter <- 1                                                          
 vaegte <- pcr_model$loadings[, 1]
 round(vaegte, 3)                                                                 # med fortegn (alle negative = komponenten er bare vendt)
 vaegte |> abs() |> sort(decreasing = TRUE) |> head(3)                            # de 3 største vægte (abs fjerner fortegnet)
-# svaret på 2.2: F2 (0,373), F10 (0,362) og F3 (0,344). F7 har næsten ingen vægt (0,017)
+# svaret på 2.2: F2 (0,373), F10 (0,361) og F6 (0,344). F3 er lige efter (0,344), F7 har næsten ingen vægt (0,023)
+# Giver det mening? Ja: F2 er familiens økonomi i dag, og F10 er planer om større indkøb.
+# F6 er vendt, så et højt tal betyder "priserne er ikke steget meget": så rækker pengene længere.
+# 1. komponent er altså "hvordan har min egen økonomi det", og det hænger naturligt sammen med forbruget.
+# Men PCA vælger vægtene ud fra, hvor meget spørgsmålene bevæger sig sammen, ikke ud fra forbruget.
+
+# ---- Figur 2.2: vægtene i 1. komponent i procent ----
+vaegt_procent <- sort(abs(vaegte) / sum(abs(vaegte)) * 100, decreasing = TRUE)   # hver vægt i % af alle vægtene
+farver_vaegt  <- rep("lightsteelblue", length(vaegt_procent))
+farver_vaegt[1:3] <- "navy"                                                      # de 3 højeste markeres (indeks-tildeling)
+png("figur_2.2_vaegte.png", width = 1400, height = 900, res = 150)
+bp <- barplot(vaegt_procent, col = farver_vaegt, ylim = c(0, max(vaegt_procent) * 1.15),
+              ylab = "Vægt i 1. komponent (% af vægtene)", main = "Hvilke spørgsmål vægtes højest i PCR-modellen?")
+text(bp, vaegt_procent, format(round(vaegt_procent, 1), decimal.mark = ","), pos = 3)
+dev.off()
 
 # koefficienterne med 1 komponent: hvert spørgsmåls effekt på forbrugsvæksten.
 # spørgsmålene er skaleret, så koefficienten = effekten af én standardafvigelse højere svar.
@@ -77,7 +91,7 @@ for (i in 1:length(F_koder)) {                                                  
 
 enkelt_regressioner <- enkelt_regressioner |> arrange(desc(R2))                  # det spørgsmål, der forklarer mest, øverst
 enkelt_regressioner
-# F10 forklarer mest alene (R2 0,438). F7 har R2 0,122 men næsten ingen vægt i PCA:
+# F10 forklarer mest alene (R2 0,439). F7 har R2 0,120 men næsten ingen vægt i PCA:
 # PCA vægter efter variationen i svarene, ikke efter forbruget
 
 
@@ -85,7 +99,7 @@ enkelt_regressioner
 # Opgave 2.3: Forudsig forbruget
 # =====================================================================
 # opgaven spørger om 2025K3, men vi forudsiger "nuet": de kvartaler, der endnu ikke har forbrugstal.
-# ! vender TRUE/FALSE, så vi får kvartalerne UDEN forbrugstal (nu 2026K3 og 2026K4, til eksamen 2026K4)
+# ! vender TRUE/FALSE, så vi får kvartalerne UDEN forbrugstal (nu kun 2026K4)
 valgte_kvartaler <- forv1$TID[!kun_kvt_fra_forv1_og_nkn1]
 valgte_kvartaler
 
@@ -101,13 +115,13 @@ data.frame(
   TID              = valgte_kvartaler,
   forudsagt_vaekst = round(as.numeric(pcr_forudsigelse), 2)
 )
-# 2026K3: -0,35 %. 2026K4 (kun oktober): -0,91 %
-# jeg tror ikke helt på det: forbruget voksede 2,7 % i 2026K2, tilliden er usædvanligt lav,
+# 2026K4: -1,13 %
+# jeg tror ikke helt på det: forbruget er vokset i 2026, men tilliden er usædvanligt lav,
 # og komponenten vægter næsten ikke F7, som er høj i 2026
 
 # til sammenligning: samme forudsigelse med 2 komponenter
 predict(pcr_model, newdata = nye_svar, ncomp = 2)
-# +1,39 % i 2026K3: fortegnet skifter, når man tilføjer én komponent = usikker model
+# +0,62 % i 2026K4: fortegnet skifter, når man tilføjer én komponent = usikker model
 
 
 # =====================================================================
@@ -122,5 +136,5 @@ forbrug_aar <- NKN1 |>
   mutate(vaekst_hele_aaret = (value / lag(value, 1) - 1) * 100)                  # vækst ift. året før
 
 forbrug_aar |> filter(aar == "2015" | aar == "2016")
-# 2015: 952,9 mia. kr. og 2016: 984,5 mia. kr. = 3,3 % vækst
+# 2015: 953 mia. kr. og 2016: 984 mia. kr. = 3,3 % vækst
 # DI ramte ca. 1 procentpoint for lavt (forbehold: tallene er revideret siden, og DI brugte 2015-priser)
