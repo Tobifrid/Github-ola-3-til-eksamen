@@ -118,3 +118,9 @@ model_data |> filter(aar == 2025)
 # Konklusion: DETA212 gør, at vi måler det rigtige, men ikke at modellen forudsiger godt.
 # Den er ikke bedre end at gætte "altid højere", tilliden er ikke signifikant,
 # og danskerne handler ofte anderledes, end de svarer i spørgeundersøgelsen.
+
+# ---- Ekstra til opgave 3.1: er modellen bedre end en model uden tillid? (AIC og LR-test) ----
+# Nulmodellen har kun skæringen, så den giver samme sandsynlighed hvert år (andelen af år med højere julehandel).
+nul_model <- glm(hoejere ~ 1, data = model_data, family = binomial)
+AIC(nul_model, jul_model)                                                        # AIC = 2k - 2 * logLik: lavere er bedre, straffer for flere parametre
+anova(nul_model, jul_model, test = "Chisq")                                      # LR-test: gør tilliden modellen signifikant bedre end nulmodellen?
