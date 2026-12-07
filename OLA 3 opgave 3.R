@@ -124,3 +124,5 @@ model_data |> filter(aar == 2025)
 nul_model <- glm(hoejere ~ 1, data = model_data, family = binomial)
 AIC(nul_model, jul_model)                                                        # AIC = 2k - 2 * logLik: lavere er bedre, straffer for flere parametre
 anova(nul_model, jul_model, test = "Chisq")                                      # LR-test: gør tilliden modellen signifikant bedre end nulmodellen?
+
+# Nulmodel AIC 34,67 mod 35,20 med tillid. LR-test: deviance falder 1,47, p = 0,226. Tilliden gør ikke modellen bedre.
