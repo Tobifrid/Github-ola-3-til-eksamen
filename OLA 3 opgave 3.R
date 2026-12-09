@@ -188,5 +188,5 @@ mean(gaet_dec == dec_data$hoejere)                                            # 
 mean(dec_data$hoejere)                                                        # baseline: gæt altid "højere"
 mean(dec_data$hoejere)
 # Okt-nov -> december: træfprocent 48 % mod baseline 56 %, p = 0,33, AIC 37,27 mod nulmodel 36,30.
-# Tilliden taettere på julen goer ikke forudsigelsen bedre, så K3 beholdes.
+# Tilliden tættere på julen gør ikke forudsigelsen bedre, så K3 beholdes.
 
