@@ -91,9 +91,9 @@ predict(jul_model, newdata = tillid_2026, type = "response")                    
 gaet <- c()                                                                      # tom vektor, som fyldes i loopet
 for (i in 1:nrow(model_data)) {                                                  # loop: år for år
   traening      <- model_data[-i, ]                                              # alle år undtagen år nr. i
-  model         <- glm(hoejere ~ tillid_q3, data = traening, family = binomial)
-  sandsynlighed <- predict(model, newdata = model_data[i, ], type = "response")
-  gaet[i]       <- sandsynlighed > 0.5                                           # TRUE = modellen gætter "højere"
+  model         <- glm(hoejere ~ tillid_q3, data = traening, family = binomial)                # model på de 24 andre år
+  sandsynlighed <- predict(model, newdata = model_data[i, ], type = "response")                # gæt på det udeladte år nr. i
+  gaet[i]       <- sandsynlighed > 0.5                                           # grænse 0,5: TRUE = modellen gætter "højere"
 }
 
 mean(gaet == model_data$hoejere)
@@ -126,3 +126,17 @@ AIC(nul_model, jul_model)                                                       
 anova(nul_model, jul_model, test = "Chisq")                                      # LR-test: gør tilliden modellen signifikant bedre end nulmodellen?
 
 # Nulmodel AIC 34,67 mod 35,20 med tillid. LR-test: deviance falder 1,47, p = 0,226. Tilliden gør ikke modellen bedre.
+
+# ---- Hvilken indikator forudsiger julehandlen bedst? ----
+# Samme model som ovenfor, men med hver af de tre indikatorer fra opgave 1.2. Laveste AIC = bedste model.
+for (navn in c("dst_spm", "di_spm", "bedste_spm")) {                              # loop: én indikator ad gangen
+  spm <- get(navn)                                                               # get() henter vektoren med spørgsmålene ud fra navnet
+  data_k4 <- data.frame(                                                         # julehandlen i K4 forudsagt ud fra tilliden i K3
+    aar    = as.numeric(substr(forv1$TID[kun_k3], 1, 4)),                        # "2026K3" bliver til 2026
+    tillid = rowMeans(forv1[kun_k3, spm, drop = FALSE])                          # tilliden i juli-september med de valgte spørgsmål
+  ) |>
+    inner_join(julehandel |> select(aar, hoejere), by = "aar")                   # kun år, der findes i begge
+  m <- glm(hoejere ~ tillid, data = data_k4, family = binomial)                  # logistisk regression, samme som jul_model
+  print(paste(navn, "AIC:", round(AIC(m), 2)))                                   # skriv indikatorens navn og AIC
+}
+# AIC: DST 35,20, DI 34,09, min bedste 33,38 (nulmodel 34,67). Min indikator forudsiger julehandlen bedst.
