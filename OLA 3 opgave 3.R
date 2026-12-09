@@ -140,3 +140,52 @@ for (navn in c("dst_spm", "di_spm", "bedste_spm")) {                            
   print(paste(navn, "AIC:", round(AIC(m), 2)))                                   # skriv indikatorens navn og AIC
 }
 # AIC: DST 35,20, DI 34,09, min bedste 33,38 (nulmodel 34,67). Min indikator forudsiger julehandlen bedst.
+
+
+# ---- Ekstra: tilliden i oktober-november -> julehandlen i december ----
+# Samme idé som i OLA 2: brug de nyeste måneder, der er tættest på julen.
+forv1_maaned <- dst_get_data(
+  table = "FORV1",
+  query = list(INDIKATOR = "*", Tid = "*"),
+  lang = "da",
+  parse_dst_tid = FALSE
+) |>
+  pivot_wider(id_cols = TID, names_from = INDIKATOR, values_from = value) |>  # spørgsmålene bliver til kolonner
+  mutate(aar    = as.numeric(substr(TID, 1, 4)),                              # "2026M10" bliver til 2026
+         maaned = as.numeric(substr(TID, 6, 7))) |>                           # "2026M10" bliver til 10
+  filter(maaned == 10 | maaned == 11)                                         # kun oktober og november
+forv1_maaned[F6_F8] <- -forv1_maaned[F6_F8]                                   # vend F6 og F8 som i opgave 1
+
+tillid_okt_nov <- data.frame(
+  aar    = forv1_maaned$aar,
+  tillid = rowMeans(forv1_maaned[, dst_spm])                                  # DST's indikator hver måned
+) |>
+  group_by(aar) |>
+  filter(n() == 2) |>                                                         # kun år med både oktober og november
+  summarise(tillid = mean(tillid))                                            # gennemsnit af de to måneder
+
+december <- detailhandel |>
+  filter(maaned == 12) |>                                                     # kun december
+  arrange(aar) |>
+  mutate(vaekst  = (value / lag(value, 1) - 1) * 100,                         # vækst ift. december året før
+         hoejere = vaekst > 0) |>
+  filter(!is.na(vaekst))
+
+dec_data  <- december |> select(aar, hoejere) |> inner_join(tillid_okt_nov, by = "aar")
+dec_model <- glm(hoejere ~ tillid, data = dec_data, family = binomial)        # logistisk regression
+summary(dec_model)
+AIC(glm(hoejere ~ 1, data = dec_data, family = binomial), dec_model)          # nulmodel mod model med tillid
+
+# ---- Leave-one-out for december-modellen ----
+gaet_dec <- c()
+for (i in 1:nrow(dec_data)) {
+  traening      <- dec_data[-i, ]                                             # alle år undtagen år nr. i
+  model         <- glm(hoejere ~ tillid, data = traening, family = binomial)  # model på de andre år
+  sandsynlighed <- predict(model, newdata = dec_data[i, ], type = "response") # gæt på det udeladte år
+  gaet_dec[i]   <- sandsynlighed > 0.5                                        # grænse 0,5
+}
+mean(gaet_dec == dec_data$hoejere)                                            # træfprocent
+mean(dec_data$hoejere)                                                        # baseline: gæt altid "højere"
+mean(dec_data$hoejere):
+  # Okt-nov -> december: træfprocent 48 % mod baseline 56 %, p = 0,33, AIC 37,27 mod nulmodel 36,30. Tilliden tættere på julen gør ikke forudsigelsen bedre, så K3 beholdes.
+
