@@ -230,7 +230,22 @@ nye_kvartaler
 predict(forudsigelses_model_til_1.4, newdata = nye_kvartaler)
 # 2026K4: ca. 0,76 % (-0,91 + 0,30 * 5,49)
 
+# Holder indikatoren på nye data? træning 2000-2016 (som da DI offentliggjorde sin), test 2017-2026
+alle_ind <- do.call(cbind, resultater)[kun_kvt_fra_forv1_og_nkn1, ]
+koder    <- unlist(kombinationskoder)
+vaekst   <- forv1ogNKN1$aarlig_realvaekst_i_NKN1
+train <- 1:68                       # 2000K1-2016K4
+test  <- 69:107         # 2017K1-2026K3
 
+min_ind <- which(koder == "F4+F9+F7+F10+F12+F13")
+                              
+cor(alle_ind[train, min_ind], vaekst[train])^2    # R² træning: 0,42
+cor(alle_ind[test,  min_ind], vaekst[test])^2     # R² test:    0,58
+
+di <- which(koder == "F2+F4+F9+F10")
+cor(alle_ind[train, di], vaekst[train])^2    # DI træning: 0,44
+cor(alle_ind[test,  di], vaekst[test])^2     # DI test:    0,44
+sd(model_data_1.4$aarlig_realvaekst_i_NKN1)   # 2,74: fejl ved bare at gætte på gennemsnittet (sd = standardafvigelse)
 # =====================================================================
 # Opgave 1.5: Sammenlign med en mikroøkonomisk indikator
 # =====================================================================
@@ -241,7 +256,7 @@ predict(forudsigelses_model_til_1.4, newdata = nye_kvartaler)
 mikro_kombinationer <- alle_kombinationer |>
   filter(!grepl("F4|F5|F6|F7|F8", F_koderne))
 nrow(mikro_kombinationer)
-# 63 kombinationer (2^6 - 1)
+# 63 kombinationer 
 
 mikro_kombinationer |>
   select(placering, antal_F_koder, F_koderne, R2) |>
@@ -261,6 +276,7 @@ sammenligning_med_mikro
 # bedste 0,503 (plads 1), mikro F10 0,439 (plads 126), DI 0,372 (plads 554), DST 0,255 (plads 1.521)
 # flere mikrospørgsmål gør det ikke bedre; det er makrospørgsmålene F4 og F7, der løfter den bedste
 
+
 # ---- Figur 1.5: forklaringsgrad for de fire indikatorer ----
 png("figur_1.5_forklaringsgrad.png", width = 1400, height = 900, res = 150)
 bp <- barplot(sammenligning_med_mikro$R2, names.arg = sammenligning_med_mikro$indikator,
@@ -268,3 +284,5 @@ bp <- barplot(sammenligning_med_mikro$R2, names.arg = sammenligning_med_mikro$in
               ylab = "R²", main = "Forklaringsgrad: bedste, mikro, DI og DST")
 text(bp, sammenligning_med_mikro$R2, format(round(sammenligning_med_mikro$R2, 3), decimal.mark = ","), pos = 3)
 dev.off()
+
+
